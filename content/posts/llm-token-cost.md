@@ -146,7 +146,7 @@ Also trim big tool results before adding them to the history, keeping only the p
 
 - **A maximum answer length** on every call (often called `max_tokens`, though the name differs by provider), sized to a sensible answer, because output costs more per token and long answers add up.
 - A **maximum number of steps** for any agent loop, and a maximum total cost per run. Both stop an agent that keeps going and never finishes. Stopping such an agent is a topic of its own.
-- **Budgets per user and per day**, counted in tokens instead of requests. A runaway client then hits its own cap instead of the company's. Rate limiting is a topic of its own.
+- **Budgets per user and per day**, counted in tokens instead of requests. A runaway client then hits its own cap instead of the company's. [Rate limiting](/posts/rate-limiting-token-bucket/) covers how to count and cap requests.
 - **Timeouts and a small, fixed number of retries**, so one failing call does not turn into twenty.
 - A **spending limit and alerts** in your provider's console if it offers them, and a **kill switch** that turns the feature off at once, which you can use at 3 a.m.
 

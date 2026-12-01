@@ -20,7 +20,7 @@ Status: `done` = published, `draft` = written, waiting for review.
 | 10 | Backend | Idempotency keys: stop retries from charging twice | A timed-out request retried charges twice | idempotency-key-double-charge | draft |
 | 11 | Backend, scaling | Spring @Scheduled job runs twice on multiple servers | Scale out and every server runs the cron job | scheduled-job-runs-multiple-times | draft |
 | 12 | Backend | Poison message: how one bad message blocks a queue | One bad message blocks a queue forever | poison-message-dead-letter-queue | draft |
-| 13 | Backend | Rate limiting an API: token bucket vs fixed window | One client in a retry loop floods the API | rate-limiting-token-bucket | draft |
+| 13 | Backend | Rate limiting an API: token bucket vs fixed window | One client in a retry loop floods the API | rate-limiting-token-bucket | done |
 | 14 | Scaling | Kubernetes readiness vs liveness probes: why deploys fail | A deploy takes the whole site down | readiness-vs-liveness-probes | draft |
 | 15 | Backend | Time zones in Java: why dates are off by one day | Everything is off by one day for some users | time-zones-off-by-one-day | draft |
 | 16 | Database | Slow SQL query: missing index, EXPLAIN and fixes | A query that was fast with 1,000 rows takes 30 seconds with 10 million | slow-query-missing-index | draft |

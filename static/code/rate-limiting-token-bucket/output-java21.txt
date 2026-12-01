@@ -1,0 +1,15 @@
+Fixed window, limit 5 per second:
+  10 requests between 900 ms and 1080 ms
+  allowed: 10 (in under 200 ms)
+
+Token bucket, capacity 5, 1 token/second:
+  allowed at about 1000 ms
+  allowed at about 2000 ms
+  allowed at about 3000 ms
+  allowed at about 4000 ms
+  allowed in the first second: 5
+  allowed in the next 3 seconds: 4
+
+Limit 5, one caller sends 15 requests:
+  3 servers, one bucket each: allowed 15
+  one shared bucket: allowed 5

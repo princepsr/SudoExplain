@@ -129,7 +129,7 @@ When the pool says "full", the caller needs to know what to do next.
 
 **A message queue.** This is a place where messages wait until a program reads them. If your tasks come from one, stop reading new messages until the pool has room again. The messages wait safely in the queue.
 
-Both do the same thing. They push the pressure back to where the work comes from, instead of piling it up inside your program. That is backpressure. Limiting requests at the front door, before they reach the pool, is a topic of its own.
+Both do the same thing. They push the pressure back to where the work comes from, instead of piling it up inside your program. That is backpressure.
 
 ## Fix 3: do not process work nobody is waiting for
 

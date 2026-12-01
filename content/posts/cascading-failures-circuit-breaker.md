@@ -267,7 +267,7 @@ It gets worse with retries. Each failed call is sent again, so B gets more load.
 | Calls that fail briefly and then work | **A few retries** with backoff and jitter, at one layer only |
 | A dependency that stays broken for minutes | **A circuit breaker** with a cheap fallback |
 | One non-critical dependency could drain everything | **A bulkhead:** its own small thread pool |
-| The system is overloaded as a whole | **Shed load** (turn away some requests early so the rest still work), as in [the unbounded queue post](/posts/unbounded-thread-pool-queue/) |
+| The system is overloaded as a whole | **Shed load** (turn away some requests early so the rest still work), as in [the unbounded queue post](/posts/unbounded-thread-pool-queue/) or [rate limiting](/posts/rate-limiting-token-bucket/) |
 
 If you are not sure, add timeouts first. They cost nothing and remove the most dangerous case: waiting forever.
 

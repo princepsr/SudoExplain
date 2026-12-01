@@ -9,10 +9,8 @@ A live post must never link to a draft, because the link would be dead. Where a 
 | `idempotency-key-double-charge` | "Other ways to get the same safety", last bullet: "Queues, and the messages that keep failing in them" | `/posts/poison-message-dead-letter-queue/` | `poison-message-dead-letter-queue` |
 | `race-condition-check-then-act` | "Fix 2", "When one statement is not enough: a version number" paragraph, last part: "This is called optimistic locking" | `/posts/lost-update-optimistic-locking/` | `lost-update-optimistic-locking` |
 | `race-condition-check-then-act` | "Which should you use?", last table row: "A distributed lock" | `/posts/distributed-lock-failures/` | `distributed-lock-failures` |
-| `unbounded-thread-pool-queue` | "Fix 2", last sentence: "Limiting requests at the front door" | `/posts/rate-limiting-token-bucket/` | `rate-limiting-token-bucket` |
 | `llm-token-cost` | "Fix 2", first bullet: "Making retrieval find the right text is a topic of its own" | `/posts/rag-wrong-answers/` | `rag-wrong-answers` |
 | `llm-token-cost` | "Fix 3", first bullet: "Stopping a runaway agent is a topic of its own" | `/posts/runaway-ai-agent/` | `runaway-ai-agent` |
-| `llm-token-cost` | "Fix 3", budgets bullet: "Rate limiting is a topic of its own" | `/posts/rate-limiting-token-bucket/` | `rate-limiting-token-bucket` |
 | `llm-hallucinations` | "Fix 2", last paragraph: "Why a lookup itself fails is a topic of its own" | `/posts/rag-wrong-answers/` | `rag-wrong-answers` |
 | `llm-hallucinations` | "Fix 4", last paragraph: "Money rounding is a topic of its own" | `/posts/java-bigdecimal-money-rounding/` | `java-bigdecimal-money-rounding` |
 | `llm-hallucinations` | "When the fix goes wrong", shorter ones: "Prompt injection is a topic of its own" | `/posts/prompt-injection/` | `prompt-injection` |
