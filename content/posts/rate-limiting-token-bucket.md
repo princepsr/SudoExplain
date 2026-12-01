@@ -25,7 +25,7 @@ Think of a nightclub with no doorman. Nothing is wrong with the club until one c
 
 ## First, what a rate limiter does
 
-A **rate limiter** caps how many requests one caller may make in a period of time, for example 100 per minute per API key (the secret string that identifies a customer). When a caller goes over, the server does not do the work. It answers **429 Too Many Requests**, and a `Retry-After` header says how long to wait, usually as a number of seconds:
+A **rate limiter** caps how many requests one caller may make in a period of time, for example 100 per minute per API key (the secret string that identifies a customer). When a caller goes over, the server does not do the work. This check must come first, before any expensive step such as a database query, or nothing is protected. The server answers **429 Too Many Requests**, and a `Retry-After` header says how long to wait, usually as a number of seconds:
 
 ```text
 HTTP/1.1 429 Too Many Requests
@@ -53,7 +53,9 @@ One client loops, no limit -> API does all the work -> Database nears its limit 
 
 ## The thundering herd
 
-After an outage, a million phones that were waiting all retry in the same second. The service has just recovered, and this flood knocks it down again. This is called a **thundering herd**. A 429 with a `Retry-After` header spreads the retries out (see pitfall 3).
+A **thundering herd** is many clients acting at the same moment, like a crowd rushing into a shop when the doors open. While a service is down, a million phones fail and wait. The moment it returns, they all retry together, and the flood knocks it down again.
+
+A 429 with a `Retry-After` header turns the extra requests away and tells each client when to come back (see pitfall 3).
 
 ## How to diagnose it
 
@@ -69,9 +71,11 @@ awk '{print $1}' access.log | sort | uniq -c | sort -nr | head
    8870  192.0.2.19
 ```
 
-A single address, or API key, far above the rest, whose spike matches the slowdown, is the culprit. Group by API key or user rather than by address when you have one, since many users can sit behind one address.
+A single address far above the rest, whose spike matches the slowdown, is the culprit.
 
-Behind a [load balancer](/posts/sessions-jwt-and-load-balancers/) (a server that spreads requests over several servers), the first field is often the balancer's own address. Use the `X-Forwarded-For` header, where the balancer writes the caller's real address, or the API key field instead. Also check the database side: slow queries and active connections confirm where the load lands.
+One catch: if a [load balancer](/posts/sessions-jwt-and-load-balancers/) (a server that passes requests on to your servers) sits in front, every line may show the balancer's own address, and the command finds nothing useful. Count the real caller instead. The balancer usually writes it in an `X-Forwarded-For` header. An API key is even better than an address, because many users can share one address.
+
+To confirm, look at the database. Slow queries and many active connections show where the load lands.
 
 ## Algorithm 1: fixed window (and its flaw)
 
@@ -109,7 +113,7 @@ Limiter --> API: no, bucket is empty
 API --> Client: 429 + Retry-After !
 ```
 
-The bucket allows a **burst** of up to its capacity, a short spike of requests, then settles to the refill rate. That matches real behavior: a page loads ten API calls at once, then goes quiet. A Java version for a single process:
+The bucket allows a **burst** of up to its capacity, a short spike of requests, then settles to the refill rate. That matches real behavior: a page loads ten API calls at once, then goes quiet. So size the capacity for real peaks like this, not for the average. A heavy call, such as a report, can take more than one token. A Java version for a single process:
 
 ```java
 class TokenBucket {
@@ -144,22 +148,19 @@ class TokenBucket {
 
 Run with a capacity of 5 and a refill of 1 token per second, and one request every 100 ms, the demo allowed **5 requests in the first second** (the burst). In the next 3 seconds it allowed only 4, about one per second. This is real output from Java 21. The full output is in [output-java21.txt](/code/rate-limiting-token-bucket/output-java21.txt).
 
+**Why do tokens come back with time, and not when a request ends?** A pool of connections works the other way: a connection returns when its work is done. That limits how many requests run **at the same time**, not how many arrive per second. Say each request takes 1 ms. A client in a loop finishes one, gets its slot back, and sends the next, about 1,000 per second. A pool of 5 never slows it down. A token bucket refills with time, so 10 tokens per second means at most 10 requests per second, however fast each one finishes.
+
+Both limits are useful. The limit on simultaneous work is a bulkhead, covered in [the cascading failures post](/posts/cascading-failures-circuit-breaker/).
+
 Keep one bucket per caller, for example in a map keyed by API key. That map grows with every new caller, so remove buckets that have gone idle. A well-tested library, such as Bucket4j, saves you from writing this yourself.
 
 ## The catch: many servers
 
 That class lives in one process. With five servers behind a load balancer, each has its own buckets, so a caller is allowed up to five times the limit, depending on where its requests land. The limit you meant is not the limit you get. In the demo, a limit of 5 with 3 servers and one bucket each **allowed all 15** requests. One shared bucket allowed 5.
 
-The fix is a counter that all servers **share**. A common choice is Redis, a fast data store that keeps its data in memory, with the limit enforced there. A simple version counts per window, so it has the fixed-window flaw from above:
+The fix is a bucket that all servers **share**. A common place for it is Redis, a fast data store that keeps its data in memory. Keep the token count and the last refill time there, and let every server take its token from that one bucket.
 
-```text
-INCR  key           -> returns 1 (first request of the window)
-EXPIRE key 60       -> if the server dies between these two, the key never expires
-```
-
-The two steps can be separated by a crash: the first one runs and the second never does. Do both as one **atomic** operation (one step that cannot be split). In Redis, you can do that with a small Lua script, a short program that Redis runs as one unit. Or use a library that already does it.
-
-A shared **token bucket** works the same way. Keep the token count and the last refill time in Redis, and update both inside one script.
+Taking a token is three steps: read the count, subtract one, write it back. If two servers do this at the same moment, both read 1 token and both take it. This is the [check-then-act race](/posts/race-condition-check-then-act/). Do the three steps as one **atomic** operation (one step that cannot be split). In Redis, you can do that with a small Lua script, a short program that Redis runs as one unit. Or use a library that already does it.
 
 The alternative is to apply the limit **once, at the front door**. A **gateway** is a server in front of your servers, and every request passes through it. Many gateways have rate limiting built in, such as Nginx (`limit_req`), Spring Cloud Gateway and the cloud providers' API gateways. There is then a single place to count.
 
@@ -167,27 +168,19 @@ The alternative is to apply the limit **once, at the front door**. A **gateway**
 
 Three pitfalls are worth a closer look, because the limiter looks correct until real traffic arrives.
 
-**1. Limiting by IP address only.** The IP address is easy to read from every request, so it is the first thing people use as the key. But many people can share one address. An office or a mobile network often puts thousands of users behind a single public address (this is called NAT). Say you allow 100 requests a minute per address, and 2,000 staff share one. That is 100 ÷ 2,000 = 0.05 requests per person per minute, or one request every 20 minutes. They all get blocked together.
+**1. Limiting by IP address only.** An IP address is easy to read from every request, so people use it as the key. But many users can share one address, such as everyone in an office. If 2,000 staff share one address and the limit is 100 requests a minute, they all get blocked together. An attacker with 1,000 addresses gets 100,000 requests a minute and never meets the limit.
 
-In the other direction, an attacker with 1,000 addresses gets 1,000 × 100 = 100,000 requests a minute, and your limit never notices.
-
-Use an API key or an account as the key whenever the caller is known. Keep the IP address for callers who are not known yet, such as a login page, and as a loose safety limit. One more warning: behind a proxy (a server that passes requests on), your server sees the proxy's address. Read the real client address from the header that your own proxy sets, and never trust such a header when it comes straight from the client, because clients can fake it.
+**What to do instead:** use an API key or an account as the key whenever the caller is known. Keep the IP address for unknown callers, such as a login page. Behind a load balancer, never trust an address header that comes straight from the client, because clients can fake it.
 
 **2. The limiter store goes down.** When the limit lives in a shared store such as Redis, every request asks it first. If the store is down, the limiter has two choices. **Fail open** means allow everything, so you risk overload. **Fail closed** means block everything, so you cause an outage.
 
 Many teams never choose. The call throws an error, nobody catches it, and every request returns a server error. That is failing closed by accident: your protection took the site down.
 
-Decide on purpose, and set a short timeout on the limiter call, so a slow store does not slow every request. For most APIs, failing open for a short time is the lesser harm, and you should alert someone. For login and expensive endpoints, fall back to a small limiter kept in each server's own memory. It is rough, since each server counts alone (see the section above), but it is better than no limit.
+**What to do instead:** choose on purpose, and put a short timeout on the limiter call, so a slow store does not slow every request. For most APIs, fail open for a short time and alert someone. For login and expensive endpoints, fall back to a small limiter in each server's own memory. It is rough, because each server counts alone, but it is better than no limit.
 
 **3. No `Retry-After`.** A **429** response means "too many requests". Say 1,000 clients get a 429 in the same second, and nothing tells them when to return. Many retry after a second or less, so the next second brings 1,000 requests again, and the flood continues.
 
 The `Retry-After` header tells the client how long to wait, in seconds. But if every client waits exactly 30 seconds, they all return at the same moment. So make your own clients add **jitter**, a random extra delay. If they wait 30 to 40 seconds, the 1,000 retries spread over 10 seconds, about 100 per second. See [the cascading failures post](/posts/cascading-failures-circuit-breaker/).
-
-The smaller pitfalls, in short:
-
-- **Counting after the work.** If the limiter runs after the expensive query, you have protected nothing. Check first, work second, and return 429 before touching the database.
-- **A limit that is too tight.** A bucket sized for averages blocks legitimate bursts. Size the capacity for real peaks.
-- **One limit for every endpoint.** A cheap request and an expensive report should not cost the same. Charge more tokens for heavy calls.
 
 ## Which should you use?
 
