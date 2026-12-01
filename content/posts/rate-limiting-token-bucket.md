@@ -1,6 +1,6 @@
 ---
 title: Rate limiting an API: token bucket vs fixed window
-date: 2026-11-24
+date: 2026-12-02
 description: How one buggy client can slow an API for everyone, how to find the noisy caller, and how token buckets and shared counters keep a fair limit.
 tags: apis, scaling, redis
 ---
