@@ -1,0 +1,12 @@
+Demo 1: chunks of 6 words
+  chunk 1: Refunds are available within 30 days
+  chunk 2: of purchase, except for opened software.
+  If only chunk 1 is retrieved, the exception is lost.
+
+Demo 2: does the right chunk come first?
+  questions copied from the documents: 4 of 4
+  questions in the users' own words:   1 of 4
+
+Demo 3: sent chunks 1 to 5, the answer cites 3 and 7
+  [3] ok
+  [7] NOT SENT: reject the answer

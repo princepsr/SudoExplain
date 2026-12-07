@@ -184,7 +184,7 @@ When the answer comes from documents, check what the lookup returned before you 
 - **An old version is still searchable.** Remove old versions, and give every document a version number.
 - **A rule is separated from its exception.** Documents are cut into small pieces for searching. Cut by section, so a rule and its exception stay together.
 
-Also let the lookup decide whether to answer. Each result has a match score. If the best score is too low, do not let the model answer from memory. Reply "I do not have that" and hand the question to a person. Why a lookup itself fails is a topic of its own.
+Also let the lookup decide whether to answer. Each result has a match score. If the best score is too low, do not let the model answer from memory. Reply "I do not have that" and hand the question to a person. [Why a lookup itself fails](/posts/rag-wrong-answers/) is covered in its own post.
 
 ## Fix 3: check each statement against its documents
 

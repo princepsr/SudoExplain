@@ -9,12 +9,11 @@ A live post must never link to a draft, because the link would be dead. Where a 
 | `idempotency-key-double-charge` | "Other ways to get the same safety", last bullet: "Queues, and the messages that keep failing in them" | `/posts/poison-message-dead-letter-queue/` | `poison-message-dead-letter-queue` |
 | `race-condition-check-then-act` | "Fix 2", "When one statement is not enough: a version number" paragraph, last part: "This is called optimistic locking" | `/posts/lost-update-optimistic-locking/` | `lost-update-optimistic-locking` |
 | `race-condition-check-then-act` | "Which should you use?", last table row: "A distributed lock" | `/posts/distributed-lock-failures/` | `distributed-lock-failures` |
-| `llm-token-cost` | "Fix 2", first bullet: "Making retrieval find the right text is a topic of its own" | `/posts/rag-wrong-answers/` | `rag-wrong-answers` |
 | `llm-token-cost` | "Fix 3", first bullet: "Stopping a runaway agent is a topic of its own" | `/posts/runaway-ai-agent/` | `runaway-ai-agent` |
-| `llm-hallucinations` | "Fix 2", last paragraph: "Why a lookup itself fails is a topic of its own" | `/posts/rag-wrong-answers/` | `rag-wrong-answers` |
 | `llm-hallucinations` | "Fix 4", last paragraph: "Money rounding is a topic of its own" | `/posts/java-bigdecimal-money-rounding/` | `java-bigdecimal-money-rounding` |
 | `llm-hallucinations` | "When the fix goes wrong", shorter ones: "Prompt injection is a topic of its own" | `/posts/prompt-injection/` | `prompt-injection` |
 | `java-thread-deadlock` | "How this differs from a database deadlock": "A database can have the same circle between two transactions" | `/posts/database-deadlocks/` | `database-deadlocks` |
 | `cascading-failures-circuit-breaker` | "How to diagnose it", last paragraph: "the post on readiness and liveness probes" | `/posts/readiness-vs-liveness-probes/` | `readiness-vs-liveness-probes` |
+| `rag-wrong-answers` | "The failures", pitfall 4 (an out-of-date or leaky index): "the access control problem (who may see what)" | `/posts/broken-access-control-idor/` | `broken-access-control-idor` |
 
 Also: when a draft is published, link back to it from 1 or 2 older posts, and make sure it links to 2 or 3 related posts.
