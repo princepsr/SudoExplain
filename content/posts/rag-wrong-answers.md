@@ -19,7 +19,7 @@ Usually the model never **saw** the right text. It answered from whatever the se
 > By the end you will know:
 >
 > 1. How **RAG** works, and why the model can only be as good as the text it is given
-> 2. Common failures: bad text and chunks, missed retrieval, stale indexes, wrong context size and no "I don't know"
+> 2. Common failures: bad text and chunks, missed retrieval, stale or leaky indexes, and too much context
 > 3. How to **diagnose** by measuring retrieval separately from the answer
 > 4. How to fix each, and where fixes backfire
 
@@ -52,19 +52,15 @@ Question is embedded -> Search the index for chunks -> Wrong chunks come back ->
 
 ## The failures
 
-**1. Bad text extraction.** Before chunking, the document is turned into plain text. PDFs and web pages often come out as garbage: headers and footers repeated on every page, tables flattened into a jumble, scanned pages with no text at all, menus and cookie banners mixed in. The embedding model turns whatever text it receives into numbers, and it cannot tell junk from content. A chunk of "Page 3 of 40 | Confidential" gets a place on the map like any other, and it can crowd out a real answer.
+**1. Bad text extraction.** Before chunking, the document is turned into plain text. PDFs often come out as garbage: headers and footers repeated on every page, tables flattened into a jumble, scanned pages with no text at all. The embedding model turns whatever text it receives into numbers, and it cannot tell junk from content. A chunk of "Page 3 of 40 | Confidential" gets a place on the map like any other, and it can crowd out a real answer.
 
-**2. Chunks that cut the meaning.** A document is split into pieces of, say, 500 words, because the split has to happen somewhere and a cut does not respect sentences. A refund policy says "Refunds are available within 30 days" in one chunk, and "except for opened software" in the next. The retrieved chunk is true and incomplete. A table split in half, or a chunk that lost its heading ("30 days" for *which* product?), does the same.
-
-Chunk size is a trade-off. A small chunk has one clear meaning but loses its context. A big chunk keeps the context but mixes several topics, so its place on the map is a blur. No size suits every document.
+**2. Chunks that cut the meaning.** A document is split into pieces of, say, 500 words, and a cut does not respect sentences. A refund policy says "Refunds are available within 30 days" in one chunk, and "except for opened software" in the next. The retrieved chunk is true and incomplete. A table split in half, or a chunk that lost its heading ("30 days" for *which* product?), does the same. Size is a trade-off: a small chunk loses its context, and a big one mixes several topics, so its place on the map is a blur.
 
 **3. Retrieval that misses.** Embeddings find text about the same **topic**, not necessarily the right answer. The map only records "what is this about", so a 2023 policy and a 2025 policy sit almost on top of each other, and the old one can win. Embeddings squeeze a whole chunk into one list of numbers, so exact details are the first thing lost: error codes (`E-4012`), product IDs and names, which people search for constantly. In a chat, a follow-up like "what about the EU?" means nothing when embedded alone, because the topic is in the earlier messages, not in those four words.
 
 **4. An out-of-date or leaky index.** The index is a **copy** made at preparation time. It does not watch the documents. When a document changes, the index still holds last quarter's chunks, so the bot answers from old text. Deleted documents stay answerable. Worse, the search compares only meaning, and it knows nothing about who is asking. If all chunks are searchable by everyone, a user can get an answer built from a document they should not see. This is the access control problem (who may see what) again, in a new place.
 
-**5. The wrong amount of context.** Too few chunks and the answer may not be among them. Too many and the answer is buried among distractions, and the model can follow an irrelevant passage instead. In a 2023 study of the models of that time, information in the middle of a long prompt was used worse than at the start or end. Newer models may behave differently. Every chunk also costs tokens on every call (see [the cost post](/posts/llm-token-cost/)).
-
-**6. No way to say "I don't know".** A model is trained to continue text, and an answer is always a likely continuation. Nothing in a plain RAG pipeline checks whether the retrieved text actually contains the answer. Search always returns the closest chunks, even when the closest is still far away. So when the retrieved text is irrelevant, the model answers anyway, and neither it nor the user is told that the search found nothing good.
+**5. Too much context.** Sending 20 chunks "to be safe" buries the answer among distractions, and the model can follow an irrelevant passage instead. Every chunk also costs tokens on every call (see [the cost post](/posts/llm-token-cost/)). More context is not safer.
 
 ## How to diagnose it
 
@@ -88,27 +84,6 @@ recall_at_5 = hits / testSet.size
 
 **5. Read the failures one by one.** If the right chunk was **not** retrieved, it is a search problem (text extraction, chunking, keywords, filters). If it **was** retrieved and the answer is still wrong, it is a prompt or model problem. This one split tells you where to spend your effort.
 
-### See it yourself
-
-[RagDemo.java](/code/rag-wrong-answers/RagDemo.java) shows three of these failures in a few lines. It uses plain word matching, not embeddings, so it needs no libraries. The failures are the same kind. This is real output from Java 21:
-
-```text
-Demo 1: chunks of 6 words
-  chunk 1: Refunds are available within 30 days
-  chunk 2: of purchase, except for opened software.
-  If only chunk 1 is retrieved, the exception is lost.
-
-Demo 2: does the right chunk come first?
-  questions copied from the documents: 4 of 4
-  questions in the users' own words:   1 of 4
-
-Demo 3: sent chunks 1 to 5, the answer cites 3 and 7
-  [3] ok
-  [7] NOT SENT: reject the answer
-```
-
-Demo 1 cuts the refund policy so that the exception lands in the next chunk. Demos 2 and 3 are the second and third pitfalls below. The full output is in [output-java21.txt](/code/rag-wrong-answers/output-java21.txt).
-
 ## Fix 1: clean the text, then chunk by meaning
 
 Everything later in the pipeline works on the text you give it, so fix the text first. Use a parser that understands layout, run OCR (text recognition) on scanned pages, and strip repeated headers, footers and menus.
@@ -120,8 +95,6 @@ Store the **title and heading path** with each chunk, and include them in the te
 ## Fix 2: search by keywords as well as meaning
 
 Meaning search is good at paraphrase and weak at exact strings. Keyword search is the opposite. So use both. **Semantic search** is the embedding search above. **Keyword search** (such as BM25) scores exact word matches and favors rare words, which is why `E-4012` finds the one page that has it. Together they are called **hybrid search**. The two lists have scores on different scales, so merge them by rank and not by adding scores.
-
-Check that the keyword search keeps codes such as `E-4012` whole. Many tokenizers (the step that splits text into words) break text at hyphens.
 
 Then **rerank**. The first search is fast but rough, because it compares each chunk to the question separately, as a number on a map. A **reranker** is a model that reads the question and one chunk together, so it is far more accurate, but too slow to run on every chunk.
 
@@ -137,7 +110,7 @@ The index is a copy, so re-index a document whenever it changes, and **remove** 
 
 ## Fix 4: let it say "not found"
 
-The model will not decide to stay silent, so the pipeline has to. Set a minimum relevance score. If nothing passes, return "I could not find this in the documents" instead of generating. Scores are not comparable across models or question types, so tune the threshold on your own test set. Too strict, and the bot refuses questions it could have answered. Too loose, and it answers from weak matches.
+Search always returns the closest chunks, even when the closest is still far away, and a model is built to continue text. So given irrelevant chunks, it answers anyway, and nobody is told that the search found nothing good. The pipeline has to say so. Set a minimum relevance score. If nothing passes, return "I could not find this in the documents" instead of generating. Scores are not comparable across models or question types, so tune the threshold on your own test set. Too strict, and the bot refuses questions it could have answered. Too loose, and it answers from weak matches.
 
 In the prompt, ask for **citations** (see pitfall 3), and tell the model to answer "not found" when the text does not contain the answer.
 
@@ -153,13 +126,13 @@ Instead, build a second index, re-embed **every** chunk with the new model, and 
 
 **2. A test set that is too easy.** You wrote 50 test questions by taking a sentence from each document and turning it into a question. The document says "The refund window for annual plans is 30 days", and your question is "What is the refund window for annual plans?" Both share the same words, so almost any search finds it. You score 50 out of 50 and ship.
 
-Real users write "can I get my money back after a year?" There is no shared wording. In the demo above, copied questions found the right chunk 4 times out of 4, and questions in the users' own words only once in 4. The perfect score told you nothing.
+Real users write "can I get my money back after a year?" There is no shared wording, so the real score is far lower. The perfect score told you nothing.
 
 Build the test set from real logs and support tickets, in the users' own words, and note which chunk holds each answer.
 
-**3. Invented citations.** You ask the model to cite its sources, and answers now arrive with "[3]" at the end. That looks trustworthy. But a model can cite a source that was never in the prompt, or attach a real source to a claim it does not support. Say you sent chunks 1 to 5 and the answer cites [7].
+**3. Invented citations.** You ask the model to cite its sources, and answers now arrive with "[3]" at the end. That looks trustworthy. But a model can cite a source that was never in the prompt, or attach a real source to a claim it does not support.
 
-Check in code that every cited chunk was really among those you sent, as demo 3 does. Reject the answer, or retry, if not. This catches made-up sources only. It does not prove a source supports the claim, so show the cited passage next to the answer and let the reader check.
+Check in code that every cited chunk was really among those you sent, and reject the answer if not. This catches made-up sources only, so also show the cited passage next to the answer and let the reader check.
 
 ## Which should you use?
 
@@ -180,7 +153,7 @@ If you are not sure where to start, build the test set. Every improvement after 
 ## The takeaway
 
 1. RAG is **search first, then a model**. If search returns the wrong text, the model answers confidently from it.
-2. The common failures are **bad text, bad chunking, missed retrieval, out-of-date or leaky indexes, wrong context size and no "not found"**.
+2. The common failures are **bad text, bad chunking, missed retrieval, out-of-date or leaky indexes and too much context**.
 3. Diagnose by **logging and reading retrieved chunks** and measuring **recall at k** on a test set, separately from answer quality.
 4. Fix retrieval with clean text, structure-aware chunks, **hybrid search**, **reranking** and **metadata filters**.
 5. Keep the index **fresh** and **permission-aware**, and let the system say "I could not find that".
